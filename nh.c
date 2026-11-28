@@ -317,13 +317,14 @@ struct nh_range {
     size_t size;
     uintptr_t base;
     unsigned flags;
+    bool match_base;
     bool found;
 };
 
 static int nh_find_range(struct dl_phdr_info *info, size_t size, void *opaque) {
     (void)size;
     struct nh_range *range = opaque;
-    if (range->base != (uintptr_t)info->dlpi_addr) return 0;
+    if (range->match_base && range->base != (uintptr_t)info->dlpi_addr) return 0;
     for (unsigned i = 0; i < info->dlpi_phnum; ++i) {
         const ElfW(Phdr) *p = &info->dlpi_phdr[i];
         if (p->p_type != PT_LOAD || (p->p_flags & range->flags) != range->flags) continue;
@@ -338,20 +339,20 @@ static int nh_find_range(struct dl_phdr_info *info, size_t size, void *opaque) {
 }
 
 static bool nh_mapped(struct link_map *lm, const void *address, size_t size, unsigned flags) {
-    struct nh_range range = {(uintptr_t)address, size, lm->l_addr, flags, false};
+    struct nh_range range = {(uintptr_t)address, size, lm->l_addr, flags, true, false};
     if (!address || !size) return false;
     dl_iterate_phdr(nh_find_range, &range);
     return range.found;
 }
 
 static bool nh_executable(void *address) {
-    Dl_info info;
-    if (!dladdr(address, &info)) return false;
-    struct link_map lm = {.l_addr = (uintptr_t)info.dli_fbase};
+    if (!address) return false;
 #if __arm__
     address = (void *)((uintptr_t)address & ~(uintptr_t)1);
 #endif
-    return nh_mapped(&lm, address, 1, PF_X);
+    struct nh_range range = {(uintptr_t)address, 1, 0, PF_X, false, false};
+    dl_iterate_phdr(nh_find_range, &range);
+    return range.found;
 }
 
 void *nh_dlhook(void *handle, const char *symname, void *target) {
