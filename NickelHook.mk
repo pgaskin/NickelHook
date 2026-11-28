@@ -16,7 +16,7 @@ NH_QT_MAJOR ?= 5
 ifeq ($(filter $(NH_QT_MAJOR),5 6),)
 $(error NH_QT_MAJOR must be 5 or 6)
 endif
-CROSS_COMPILE = $(if $(filter 6,$(NH_QT_MAJOR)),arm-kobo-linux-gnueabihf-,arm-nickel-linux-gnueabihf-)
+CROSS_COMPILE ?= $(if $(filter 6,$(NH_QT_MAJOR)),arm-kobo-linux-gnueabihf-,arm-nickel-linux-gnueabihf-)
 MOC           = moc
 RCC           = rcc
 CC            = $(CROSS_COMPILE)gcc
@@ -69,8 +69,8 @@ override CFLAGS   += -std=gnu11 -pthread -MMD -MP
 override CXXFLAGS += -std=gnu++$(if $(filter 6,$(NH_QT_MAJOR)),17,11) -pthread -MMD -MP
 override LDFLAGS  += -Wl,--no-undefined -Wl,-rpath,/usr/local/Kobo $(if $(filter 5,$(NH_QT_MAJOR)),-Wl$(nh_comma)-rpath$(nh_comma)/usr/local/Qt-5.2.1-arm/lib) -pthread -ldl
 
-## variable: version (don't set this unless you don't use git)
-# override VERSION := <version>
+## variable: version (optional override; pass VERSION=... in git-less or container builds)
+# VERSION ?= <version>
 
 ## variable: library name
 # override LIBRARY := <soname>
@@ -87,7 +87,7 @@ override MOCS += $(NICKELHOOK)nhplugin.h
 # override KOBOROOT += <source>:<dest>
 override KOBOROOT += $(LIBRARY):/usr/local/Kobo/imageformats/$(notdir $(LIBRARY))
 
-## generate plugin manifest (note: this requires a `make clean` if it changes)
+## generate plugin manifest (automatically refreshed when PLUGINKEY changes)
 #    even though the docs aren't clear about this, without a unique value in
 #    Keys, not all plugins may load due to a race condition where qt may try to
 #    unload a non-unique plugin before init gets called
@@ -96,10 +96,12 @@ override PLUGINKEY := $(patsubst lib%,%,$(patsubst %.so,%,$(notdir $(LIBRARY))))
 override PLUGINKEY := $(if $(PLUGINKEY),nh.$(PLUGINKEY),)
 $(info -- Unique plugin key: $(PLUGINKEY))
 $(if $(PLUGINKEY),,$(error failed to generate PLUGINKEY from LIBRARY))
+override nh_plugin_json := {"Keys":["$(PLUGINKEY)"]}
 $(NICKELHOOK)nhplugin.moc: $(NICKELHOOK)nhplugin.json
 $(NICKELHOOK)nhplugin.h: $(NICKELHOOK)nhplugin.json
-$(NICKELHOOK)nhplugin.json:
-	echo '{"Keys":["'"$(PLUGINKEY)"'"]}' > $@
+$(NICKELHOOK)nhplugin.json: nh_force
+	@[ "$$(cat $@ 2>/dev/null)" = '$(nh_plugin_json)' ] || printf '%s\n' '$(nh_plugin_json)' > $@
+.PHONY: nh_force
 
 ## generated files
 # override GENERATED += <file>
@@ -129,23 +131,23 @@ ifneq ($(if $(MAKECMDGOALS),$(if $(filter-out $(SKIPCONFIGURE),$(MAKECMDGOALS)),
 else
 
 ifeq ($(NH_QT_MAJOR),6)
-$(if $(shell command -v $(CC)),,$(error Could not find the supplied Qt6 cross compiler: $(CC)))
+$(if $(filter clangd,$(MAKECMDGOALS)),,$(if $(shell command -v $(CC)),,$(error Could not find the Qt 6 cross compiler: $(CC). Use ghcr.io/nicoverbruggen/kobuild:nickel-qt6 or provide a Kobo Qt 6.5.2 ARM toolchain on PATH)))
 else ifeq ($(CROSS_COMPILE),arm-nickel-linux-gnueabihf-)
 $(if $(shell which $(CROSS_COMPILE)gcc),,$(error Could not find NickelTC. NickelTC can be downloaded from https://github.com/pgaskin/NickelTC/actions?query=branch%3Amaster+is%3Asuccess or used from the Docker image geek1011/nickeltc))
 else
 $(if $(filter clangd,$(MAKECMDGOALS)),,$(info -- Warning: Not using NickelTC (or it was compiled with a different prefix), built library may not work properly on the device.))
 endif
 
-# get version info
-ifndef VERSION
+# get version info (pass VERSION=... explicitly in git-less or container builds)
+ifeq ($(strip $(VERSION)),)
  override VERSION := $(shell git describe --tags --always --dirty 2>/dev/null)
- $(if $(VERSION),,$(info -- Warning: Could not detect version with git))
+ $(if $(strip $(VERSION)),,$(info -- Warning: Could not detect version with git; set VERSION=... explicitly))
 endif
 
 # add version info
-ifdef VERSION
- $(info -- Detected version: $(VERSION))
- override CPPFLAGS += -DNH_VERSION='"$(VERSION)"'
+ifneq ($(strip $(VERSION)),)
+ $(info -- Detected version: $(strip $(VERSION)))
+ override CPPFLAGS += -DNH_VERSION='"$(strip $(VERSION))"'
 endif
 
 # pkgconf function

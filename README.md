@@ -81,14 +81,16 @@ When naming mods, ensure your name is unique and consistent. Do not use names un
 
 ## Qt6 support and builds
 
-This branch supports Qt6 on Kobo firmware 5.18 and 6.0. Qt5 remains the default. In the mod's directory, with a Kobo-compatible Qt 6.5.2 ARM toolchain on `PATH`, build a separate Qt6 binary:
+This branch supports Qt6 on Kobo firmware 5.18 and 6.0. Qt5 remains the default. In the mod's directory, with a Kobo-compatible Qt 6.5.2 ARM toolchain on `PATH` (such as `ghcr.io/nicoverbruggen/kobuild:nickel-qt6`), build a separate Qt6 binary:
 
 ```sh
 make clean
 make NH_QT_MAJOR=6 all kobo
 ```
 
-This selects Qt6 libraries, C++17 and the `arm-kobo-linux-gnueabihf-` compiler prefix. Toolchain paths can be overridden with `CROSS_COMPILE`, `PKG_CONFIG`, `MOC` and `RCC`.
+This selects Qt6 libraries (`Qt6Core`, `Qt6Gui`), C++17, and the `arm-kobo-linux-gnueabihf-` compiler prefix. Toolchain paths can be overridden with `CROSS_COMPILE`, `PKG_CONFIG`, `MOC` and `RCC`.
+
+When building inside containers or source tarballs where `git describe` is unavailable (or blocked by `safe.directory`), pass `VERSION` explicitly (for example, `make NH_QT_MAJOR=6 VERSION=v1.0.0 all kobo`) so `NH_VERSION` is populated instead of falling back to `"dev"`.
 
 `Kobo.tgz` contains only the plugin under `imageformats/`. Firmware extracts it directly into `/usr/local/Kobo` on the system partition, so it cannot install support files onto the user partition.
 
