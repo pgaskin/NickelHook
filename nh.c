@@ -506,7 +506,7 @@ nh_failsafe_t *nh_failsafe_create() {
     Dl_info info;
     NH_FAILSAFE_CHECK(dladdr(nh_failsafe_create, &info), "could not find own path");
     NH_FAILSAFE_CHECK(info.dli_fname, "dladdr did not return a filename");
-    char *d = strrchr(info.dli_fname, '.');
+    const char *d = strrchr(info.dli_fname, '.');
     NH_FAILSAFE_CHECK(!(d && !strcmp(d, ".failsafe")), "lib was loaded from the failsafe for some reason");
     NH_FAILSAFE_CHECK(realpath(info.dli_fname, fs->orig), "could not resolve %s", info.dli_fname);
 
