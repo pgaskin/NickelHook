@@ -78,3 +78,18 @@ When naming mods, ensure your name is unique and consistent. Do not use names un
 
 <!-- TODO: more usage? -->
 <!-- TODO: tips and tricks? -->
+
+## Qt6 support and builds
+
+This branch supports Qt6 on Kobo firmware 5.18 and 6.0. Qt5 remains the default. In the mod's directory, with a Kobo-compatible Qt 6.5.2 ARM toolchain on `PATH`, build a separate Qt6 binary:
+
+```sh
+make clean
+make NH_QT_MAJOR=6 all kobo
+```
+
+This selects Qt6 libraries, C++17 and the `arm-kobo-linux-gnueabihf-` compiler prefix. Toolchain paths can be overridden with `CROSS_COMPILE`, `PKG_CONFIG`, `MOC` and `RCC`.
+
+`Kobo.tgz` contains only the plugin under `imageformats/`. Firmware extracts it directly into `/usr/local/Kobo` on the system partition, so it cannot install support files onto the user partition.
+
+Qt6 scans every file in the plugin directory, so the failsafe parks the plugin one directory above it. A required initialization failure leaves it parked; reinstalling a corrected package retries initialization.
